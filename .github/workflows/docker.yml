@@ -1,0 +1,56 @@
+name: Build and publish container image
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["ldmax/**"]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: archive-etl-${{ startsWith(github.ref, 'refs/tags/') && 'release' || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+
+      - name: Check release tag
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - name: Build and test
+        run: |
+          docker build --platform linux/arm64 --target test --build-arg VCS_REF="$GITHUB_SHA" -t archive-etl:test .
+          docker build --platform linux/arm64 --target runtime --build-arg VCS_REF="$GITHUB_SHA" -t archive-etl:release .
+          docker run --rm --network none archive-etl:release --source fixtures --out /tmp/archive.ttl
+
+      - name: Publish to GHCR
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        shell: bash
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          docker tag archive-etl:release "$IMAGE:$GITHUB_REF_NAME"
+          docker tag archive-etl:release "$IMAGE:sha-$GITHUB_SHA"
+          docker push "$IMAGE:$GITHUB_REF_NAME"
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker tag archive-etl:release "$IMAGE:latest"
+          docker push "$IMAGE:latest"
+          printf 'Published `%s:%s` and `%s:latest`.\n' "$IMAGE" "$GITHUB_REF_NAME" "$IMAGE" >> "$GITHUB_STEP_SUMMARY"

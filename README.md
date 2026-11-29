@@ -33,13 +33,17 @@ at **https://kg.zijdeman.nl**) -- see
 ## Install
 
 ```bash
-python -m venv .venv
-.venv/bin/pip install -e ".[test]"
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[test]"
 ```
 
 ## Run
 
 ```bash
+# Activate virtual environment:
+source .venv/bin/activate
+
 # All sample records under static/archive/sourceData/:
 python -m archive_etl.cli --source fixtures --out archive.ttl
 
@@ -53,7 +57,36 @@ python -m archive_etl.cli --source oai --limit 50 --out archive.ttl
 ## Test
 
 ```bash
-.venv/bin/pytest
+python -m pytest
+```
+
+## Docker
+
+```bash
+# Build and run the tests, then build the runtime image (Linux ARM64):
+docker build --platform linux/arm64 --target test .
+docker build --platform linux/arm64 -t archive-etl .
+
+# Run the sample records and save the output in the current directory:
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/data" \
+  archive-etl --source fixtures --out /data/archive.ttl
+```
+
+After merging to `main`, push a version tag such as `v0.1.0`. GitHub Actions
+builds and tests the ARM64 image, then publishes it to
+`ghcr.io/knaw-iisg/archive-etl` with the version tag, a `sha-<commit>` tag,
+and `latest`. The workflow uses `GITHUB_TOKEN`; no extra secret is needed.
+Set the GHCR package visibility to public to allow pulls without credentials.
+
+Pushing an `ldmax/...` branch also builds and tests the image, without publishing.
+Once the workflow is on `main`, use **Actions → Build and publish container image
+→ Run workflow** and select a branch to run it manually. Manual runs never publish.
+
+```bash
+# After the changes have been merged, tag the latest main (use a new version):
+git fetch origin
+git tag v0.1.0 origin/main
+git push origin v0.1.0
 ```
 
 ## Layout
