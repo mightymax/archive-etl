@@ -63,9 +63,9 @@ python -m pytest
 ## Docker
 
 ```bash
-# Build and run the tests, then build the runtime image (Linux ARM64):
-docker build --platform linux/arm64 --target test .
-docker build --platform linux/arm64 -t archive-etl .
+# Build and test for your local architecture (AMD64 or ARM64):
+docker build --target test .
+docker build -t archive-etl .
 
 # Run the sample records and save the output in the current directory:
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/data" \
@@ -73,7 +73,8 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/data" \
 ```
 
 After merging to `main`, push a version tag such as `v0.1.0`. GitHub Actions
-builds and tests the ARM64 image, then publishes it to
+builds and tests both `linux/amd64` and `linux/arm64`, then publishes one
+multi-arch image to
 `ghcr.io/knaw-iisg/archive-etl` with the version tag, a `sha-<commit>` tag,
 and `latest`. The workflow uses `GITHUB_TOKEN`; no extra secret is needed.
 Set the GHCR package visibility to public to allow pulls without credentials.
